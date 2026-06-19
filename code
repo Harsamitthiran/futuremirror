@@ -1,0 +1,243 @@
+cd C:\futuremirror
+
+@'
+import streamlit as st
+import google.generativeai as genai
+import plotly.graph_objects as go
+from datetime import datetime
+import json
+import os
+import chromadb
+from chromadb.utils import embedding_functions
+from streamlit_mic_recorder import mic_recorder
+import uuid
+
+st.set_page_config(page_title="NeuroSphere AI", page_icon="🧠", layout="wide")
+
+st.title("🧠 NeuroSphere AI")
+st.markdown("**Your Eternal Second Brain for Real Life**")
+
+DATA_FILE = "neurosphere_data.json"
+CHROMA_PATH = "chroma_db"
+
+def load_data():
+    if os.path.exists(DATA_FILE):
+        try:
+            with open(DATA_FILE, "r") as f:
+                return json.load(f)
+        except:
+            return {"profile": {}, "memories": [], "chat_history": [], "goals": []}
+    return {"profile": {}, "memories": [], "chat_history": [], "goals": []}
+
+def save_data(data):
+    with open(DATA_FILE, "w") as f:
+        json.dump(data, f, indent=2)
+
+data = load_data()
+
+if 'profile' not in st.session_state:
+    st.session_state.profile = data.get("profile", {})
+if 'memories' not in st.session_state:
+    st.session_state.memories = data.get("memories", [])
+if 'chat_history' not in st.session_state:
+    st.session_state.chat_history = data.get("chat_history", [])
+if 'goals' not in st.session_state:
+    st.session_state.goals = data.get("goals", [])
+
+@st.cache_resource
+def get_chroma_client():
+    client = chromadb.PersistentClient(path=CHROMA_PATH)
+    embedding_func = embedding_functions.SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")
+    try:
+        collection = client.get_collection("memories")
+    except:
+        collection = client.create_collection("memories", embedding_function=embedding_func)
+    return collection
+
+chroma_collection = get_chroma_client()
+
+# ===================== SIDEBAR =====================
+with st.sidebar:
+    st.title("🧠 NeuroSphere")
+    api_key = st.text_input("Gemini API Key", type="password", value="")
+    model = None
+    if api_key:
+        try:
+            genai.configure(api_key=api_key)
+            model = genai.GenerativeModel('gemini-2.5-flash')
+            st.sidebar.success("✅ AI Connected!")
+        except:
+            st.sidebar.error("❌ Invalid API Key")
+    else:
+        st.sidebar.warning("Enter API Key")
+
+    st.subheader("Navigation")
+    pages = ["🏠 Dashboard", "🧬 Decision DNA", "💬 Digital Twin Chat", "📦 Memory Vault", 
+             "🌅 Daily Coach", "🎯 Goals & Habits", "🔮 Future Simulator", 
+             "⚖️ Tradeoff Analyzer", "😟 Regret Predictor", 
+             "⏳ Decision Time Machine", "🔍 Opportunity Radar"]
+
+    if 'current_page' not in st.session_state:
+        st.session_state.current_page = "🏠 Dashboard"
+
+    for p in pages:
+        if st.button(p, use_container_width=True, type="secondary"):
+            st.session_state.current_page = p
+
+page = st.session_state.current_page
+
+def auto_save():
+    data = {"profile": st.session_state.profile, "memories": st.session_state.memories,
+            "chat_history": st.session_state.chat_history, "goals": st.session_state.goals}
+    save_data(data)
+
+# ===================== VOICE CHAT =====================
+def voice_assistant():
+    st.markdown("**🎙️ Voice Input**")
+    audio = mic_recorder(start_prompt="🎙️ Start Speaking", stop_prompt="⏹️ Stop", just_once=True, key="voice_key")
+    if audio:
+        st.audio(audio["bytes"])
+        spoken = st.text_input("**You said:**", value="", key="voice_input")
+        return spoken
+    return None
+
+# ===================== ALL PAGES =====================
+if page == "💬 Digital Twin Chat":
+    st.header("💬 Digital Twin Chat")
+    for msg in st.session_state.chat_history:
+        st.chat_message(msg["role"]).markdown(msg["content"])
+
+    voice_text = voice_assistant()
+    if voice_text and voice_text.strip():
+        st.session_state.chat_history.append({"role": "user", "content": voice_text})
+        with st.chat_message("user"):
+            st.markdown(voice_text)
+        if model:
+            with st.spinner("NeuroSphere thinking..."):
+                try:
+                    resp = model.generate_content(f"You are NeuroSphere. Respond helpfully: {voice_text}")
+                    st.session_state.chat_history.append({"role": "assistant", "content": resp.text})
+                    with st.chat_message("assistant"):
+                        st.markdown(resp.text)
+                except:
+                    st.error("Quota limit. Wait or use new API key.")
+        auto_save()
+
+    if prompt := st.chat_input("Type your message here..."):
+        st.session_state.chat_history.append({"role": "user", "content": prompt})
+        with st.chat_message("user"): st.markdown(prompt)
+        if model:
+            with st.spinner("NeuroSphere thinking..."):
+                try:
+                    resp = model.generate_content(f"You are NeuroSphere. {prompt}")
+                    st.session_state.chat_history.append({"role": "assistant", "content": resp.text})
+                    with st.chat_message("assistant"): st.markdown(resp.text)
+                except:
+                    st.error("Quota limit reached.")
+        auto_save()
+
+elif page == "🏠 Dashboard":
+    st.header("🌟 Life Dashboard")
+    categories = ['Income', 'Learning', 'Freedom', 'Happiness', 'Growth', 'Risk']
+    values = [85, 92, 78, 88, 90, 65]
+    fig = go.Figure(go.Scatterpolar(r=values, theta=categories, fill='toself'))
+    fig.update_layout(title="Life Radar", polar=dict(radialaxis=dict(visible=True, range=[0,100])))
+    st.plotly_chart(fig, use_container_width=True)
+
+elif page == "🧬 Decision DNA":
+    st.header("🧬 Decision DNA Engine")
+    with st.form("dna_form"):
+        name = st.text_input("Name", value=st.session_state.profile.get("name", ""))
+        skills = st.text_area("Skills", value=st.session_state.profile.get("skills", ""))
+        interests = st.text_area("Interests", value=st.session_state.profile.get("interests", ""))
+        if st.form_submit_button("Generate DNA", type="primary"):
+            st.session_state.profile = {"name": name, "skills": skills, "interests": interests}
+            auto_save()
+            if model:
+                try:
+                    resp = model.generate_content(f"Create detailed Decision DNA: {st.session_state.profile}")
+                    st.markdown(resp.text)
+                except:
+                    st.error("API quota exceeded")
+
+elif page == "📦 Memory Vault":
+    st.header("📦 Memory Vault")
+    note = st.text_area("New Memory / Idea")
+    if st.button("Save Memory", type="primary"):
+        if note:
+            st.session_state.memories.append({"time": str(datetime.now())[:16], "content": note})
+            auto_save()
+            st.success("Saved!")
+    for m in st.session_state.memories[::-1]:
+        st.write(f"**{m['time']}** — {m['content']}")
+
+elif page == "🌅 Daily Coach":
+    st.header("🌅 Daily AI Coach")
+    if st.button("Generate Briefing", type="primary"):
+        if model:
+            try:
+                resp = model.generate_content(f"Daily coaching for user: {st.session_state.profile}")
+                st.markdown(resp.text)
+            except:
+                st.error("API quota exceeded")
+
+elif page == "🎯 Goals & Habits":
+    st.header("🎯 Goals & Habits")
+    with st.expander("Add New Goal"):
+        title = st.text_input("Goal Title")
+        if st.button("Add Goal"):
+            if title:
+                st.session_state.goals.append({"title": title, "progress": 0})
+                auto_save()
+                st.success("Goal Added!")
+    st.subheader("Your Goals")
+    for g in st.session_state.goals:
+        st.write(f"• {g['title']}")
+
+elif page == "🔮 Future Simulator":
+    st.header("🔮 Future Simulator")
+    scenario = st.text_area("Describe scenario/decision")
+    if st.button("Simulate", type="primary"):
+        if model:
+            resp = model.generate_content(f"Simulate future outcomes: {scenario}")
+            st.markdown(resp.text)
+
+elif page == "⚖️ Tradeoff Analyzer":
+    st.header("⚖️ Tradeoff Analyzer")
+    a = st.text_input("Option A")
+    b = st.text_input("Option B")
+    factors = st.text_area("Key Factors")
+    if st.button("Analyze Tradeoffs", type="primary"):
+        if model and a and b:
+            resp = model.generate_content(f"Analyze tradeoffs: {a} vs {b}. Factors: {factors}")
+            st.markdown(resp.text)
+
+elif page == "😟 Regret Predictor":
+    st.header("😟 Regret Predictor")
+    dec = st.text_area("Decision")
+    if st.button("Predict Regret", type="primary"):
+        if model:
+            resp = model.generate_content(f"Predict regret for: {dec}")
+            st.markdown(resp.text)
+
+elif page == "⏳ Decision Time Machine":
+    st.header("⏳ Decision Time Machine")
+    past = st.text_area("Past decision")
+    if st.button("Travel", type="primary"):
+        if model:
+            resp = model.generate_content(f"Time machine analysis for: {past}")
+            st.markdown(resp.text)
+
+elif page == "🔍 Opportunity Radar":
+    st.header("🔍 Opportunity Radar")
+    area = st.text_input("Area of interest")
+    if st.button("Scan", type="primary"):
+        if model:
+            resp = model.generate_content(f"Find opportunities in: {area}")
+            st.markdown(resp.text)
+
+auto_save()
+'@ | Out-File -FilePath app.py -Encoding utf8
+
+  cd C:\futuremirror
+python -m streamlit run app.py
