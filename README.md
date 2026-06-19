@@ -54,3 +54,7 @@ Inspired by the desire to never forget important ideas and to make life decision
 git clone https://github.com/yourusername/futuremirror-ai.git
 cd futuremirror-ai
 pip install streamlit google-generativeai chromadb sentence-transformers plotly streamlit-mic-recorder
+
+
+<img width="604" height="668" alt="image" src="https://github.com/user-attachments/assets/b9bbfa3e-5c2e-49a8-a156-65f714025b67" />
+
